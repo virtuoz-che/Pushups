@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Отжимания за 30 дней</title>
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon-192.png"><meta name="theme-color" content="#14202b">
+<meta name="claude:search" content="Трекер отжиманий на 30 дней на русском. Есть дневная цель, подходы записываются в течение дня, таймер отдыха, календарь и график. Тёмный дизайн с крупными кнопками.">
+<style>
+:root{color-scheme:dark;--bg:#14202b;--card:#1e2f3d;--t:#eef3f6;--m:#9db1c0;--a:#ffd23f;--ok:#62d49a;--bad:#ff7a6b;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--t);font:16px/1.45 system-ui,sans-serif}
+main{max-width:460px;margin:auto;padding:16px}
+h1{font-size:18px;margin:0;color:var(--m)}h2{font-size:17px;margin:28px 0 8px}
+#left{font-size:110px;font-weight:800;line-height:1;color:var(--a);margin-top:12px;font-variant-numeric:tabular-nums}
+.bar{height:14px;background:var(--card);border-radius:7px;overflow:hidden;margin:10px 0}
+.bar i{display:block;height:100%;background:var(--a)}
+p{margin:6px 0;color:var(--m)}
+button,select,input{font:inherit;color:var(--t);background:var(--card);border:2px solid transparent;border-radius:12px;padding:12px;min-height:48px}
+button{cursor:pointer}button:focus-visible,input:focus-visible,select:focus-visible{border-color:var(--a)}
+.row{display:flex;gap:8px;margin:8px 0}.row>*{flex:1;min-width:0}
+.main{background:var(--a);color:#14202b;font-weight:700;font-size:19px;width:100%}
+.on{border-color:var(--a)}
+.note{background:var(--card);border-radius:12px;padding:12px;margin:10px 0;color:var(--t)}
+#cal{display:grid;grid-template-columns:repeat(7,1fr);gap:5px}
+#cal div{background:var(--card);border-radius:8px;text-align:center;padding:8px 0;font-size:14px}
+#cal .done{background:var(--ok);color:#0d2418}#cal .now{outline:2px solid var(--a)}#cal .rest{opacity:.45}
+li{display:flex;justify-content:space-between;align-items:center;margin:6px 0}ul{list-style:none;padding:0;margin:0}
+svg{width:100%;background:var(--card);border-radius:12px}
+</style></head><body><main id="app"></main>
+<script>
+const KEY='push30',TYPES=['Обычные','Широкие','Медленные','Алмазные'];
+let S={start:null,days:{}};
+try{S=JSON.parse(localStorage.getItem(KEY))||S}catch(e){}
+let type=TYPES[0],timer=0,tick=null,saveFail=false;
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){saveFail=true}};
+const today=()=>{const n=new Date(),s=new Date(S.start);return Math.round((new Date(n.getFullYear(),n.getMonth(),n.getDate())-new Date(s.getFullYear(),s.getMonth(),s.getDate()))/864e5)+1};
+const day=d=>S.days[d]||(S.days[d]={sets:[]});
+const peek=d=>S.days[d]||{sets:[]};
+const sum=d=>peek(d).sets.reduce((a,s)=>a+s.n,0);
+const rest=d=>d%7===0;
+function goal(d){
+  if(rest(d)||peek(d).pain)return 0;
+  let g=90,adj=0;
+  for(let w=1;w<Math.ceil(d/7);w++){
+    let hurt=false;for(let i=w*7-6;i<=w*7;i++)if(peek(i).pain)hurt=true;
+    if(!hurt)g+=20;
+  }
+  for(let i=1;i<d;i++){const x=peek(i);if(x.rate==='e')adj+=5;if(x.rate==='h')adj-=10;if(x.pain)adj-=10}
+  return Math.max(40,Math.min(180,g+Math.max(-40,Math.min(20,adj))));
+}
+const btn=(label,act,cls='')=>`<button class="${cls}" onclick="${act}">${label}</button>`;
+function render(){
+  const el=document.getElementById('app');
+  if(!S.start){el.innerHTML=`<h1>Отжимания за 30 дней</h1><p>Подходы можно делать в любое время дня. Первый день начинается с теста: максимум за один подход с хорошей техникой.</p>${btn('Начать сегодня','begin()','main')}`;return}
+  const d=today();
+  if(d>30){el.innerHTML=`<h1>30 дней пройдены</h1><p>Всего отжиманий: ${Object.keys(S.days).reduce((a,k)=>a+sum(k),0)}</p>${history()}${btn('Начать заново','reset()')}`;return}
+  const x=peek(d),g=goal(d),done=sum(d),test=[1,15,30].includes(d);
+  const max=[30,15,1].map(i=>i<=d&&peek(i).max).find(v=>v)||30;
+  const rec=Math.max(5,Math.min(20,Math.round(max*.45)));
+  const last=x.sets.at(-1);
+  let h=`<h1>День ${d} из 30</h1><div id="left">${g?Math.max(0,g-done):done}</div>
+  <p>${g?(done>=g?'Цель выполнена':`осталось из ${g}, сделано ${done}`):x.pain?'На сегодня стоп, отдыхай':'День отдыха'}</p>
+  <div class="bar"><i style="width:${g?Math.min(100,done/g*100):0}%"></i></div>`;
+  if(saveFail)h+=`<div class="note">Браузер не даёт сохранить данные. После закрытия они пропадут.</div>`;
+  if(x.pain)h+=`<div class="note">Не отжимайся через боль. Если боль сильная, есть отёк или она не проходит несколько дней, покажись врачу.</div>`;
+  if(g){
+    if(!last||Date.now()-last.t>72e5)h+=`<div class="note">Сначала разминка 3–5 минут: круги кистями и плечами, отжимания от стены.</div>`;
+    if(test&&!x.max)h+=`<div class="note">Тест: сделай максимум с хорошей техникой и впиши.<div class="row"><input id="max" type="number" inputmode="numeric" placeholder="раз">${btn('Записать тест','saveMax()')}</div></div>`;
+    h+=`<div class="row"><select aria-label="Вид" onchange="type=this.value">${TYPES.map((t,i)=>`<option ${t===type?'selected':''} ${i===3&&d<15?'disabled':''}>${t}</option>`).join('')}</select>
+    <input id="n" type="number" inputmode="numeric" value="${rec}" aria-label="Повторы"></div>
+    ${btn('Добавить подход','add()','main')}
+    <p>Советую ${rec} за подход, не до отказа.</p>
+    <div class="row">${btn(timer?`Отдых ${timer} с`:'Таймер 90 с','rest90()','" id="tm')}</div>`;
+  }
+  if(x.sets.length)h+=`<ul>${x.sets.map((s,i)=>`<li><span>${s.type}: ${s.n}</span>${btn('Удалить',`del(${i})`)}</li>`).join('')}</ul>`;
+  if([2,4,6].includes((d-1)%7+1))h+=`<div class="row">${btn(x.back?'Тяга рюкзака сделана ✓':'Тяга рюкзака 3×10–15: отметить','toggle("back")',x.back?'on':'')}</div>`;
+  h+=`<h2>Как прошёл день?</h2><div class="row">${[['e','Легко'],['n','Нормально'],['h','Тяжело']].map(r=>btn(r[1],`rate('${r[0]}')`,x.rate===r[0]?'on':'')).join('')}</div>
+  <div class="row">${btn(x.pain?'Боли нет, вернуть цель':'Болит плечо, локоть или запястье','toggle("pain")')}</div>`;
+  el.innerHTML=h+history()+btn('Сбросить всё','reset()');
+}
+function history(){
+  const d=today();let c='',bars='';
+  const top=Math.max(100,...Array.from({length:30},(_,i)=>sum(i+1)));
+  for(let i=1;i<=30;i++){
+    const ok=i<=d&&goal(i)&&sum(i)>=goal(i);
+    c+=`<div class="${ok?'done':''} ${i===d?'now':''} ${rest(i)?'rest':''}">${i}</div>`;
+    const v=sum(i)/top*100;bars+=`<rect x="${(i-1)*10+2}" y="${110-v}" width="6" height="${v}" fill="#ffd23f"/>`;
+  }
+  return `<h2>Календарь</h2><div id="cal">${c}</div><h2>Прогресс по дням</h2><svg viewBox="0 0 300 115" role="img" aria-label="График отжиманий по дням">${bars}</svg>
+  <p>Тесты: ${[1,15,30].map(i=>`день ${i}: ${peek(i).max||'нет'}`).join(', ')}</p>`;
+}
+const done_=()=>{save();render()};
+function begin(){S.start=new Date().toISOString();done_()}
+function val(id){const v=Math.floor(+document.getElementById(id).value);return v>0&&v<=100?v:0}
+function add(){const n=val('n');if(!n)return;day(today()).sets.push({n,type,t:Date.now()});done_();rest90()}
+function saveMax(){const n=val('max');if(!n)return;const x=day(today());x.max=n;x.sets.push({n,type:'Тест',t:Date.now()});done_()}
+function del(i){const x=day(today());if(x.sets[i].type==='Тест')delete x.max;x.sets.splice(i,1);done_()}
+function toggle(k){const x=day(today());x[k]=!x[k];done_()}
+function rate(r){day(today()).rate=r;done_()}
+let armed=0;
+function reset(){if(Date.now()-armed>4000){armed=Date.now();event.target.textContent='Нажми ещё раз, чтобы стереть всё';return}S={start:null,days:{}};done_()}
+function rest90(){
+  clearInterval(tick);const end=Date.now()+9e4;
+  const run=()=>{timer=Math.max(0,Math.ceil((end-Date.now())/1000));const b=document.getElementById('tm');if(b)b.textContent=timer?`Отдых ${timer} с`:'Отдых окончен';if(!timer){clearInterval(tick);navigator.vibrate&&navigator.vibrate(400)}};
+  tick=setInterval(run,500);run();
+}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!timer)render()});
+render();
+</script><script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js')</script>
+</body></html>
